@@ -4,9 +4,26 @@
 #include <ATen/xpu/XPUContext.h>
 #include <ATen/xpu/XPUGeneratorImpl.h>
 #include <ATen/core/PhiloxRNGEngine.h>
+#include <c10/xpu/XPUStream.h>
 
 #include <assert.h>
 #include <thread>
+
+// Keep this test first: it checks that seeding a generator does not create the
+// stream pool of device 0, and the tests below create that pool.
+TEST(XpuGeneratorTest, SeedingDoesNotCreateStreamPool) {
+  if (!at::xpu::is_available() || c10::xpu::hasCurrentXPUStream(0)) {
+    GTEST_SKIP();
+  }
+  // createXPUGenerator, not getDefaultXPUGenerator: the default generator is
+  // built under call_once, so an earlier test could have built it already and
+  // this test would pass without running the guarded checks.
+  auto gen = at::xpu::detail::createXPUGenerator(0);
+  gen.seed();
+  ASSERT_FALSE(c10::xpu::hasCurrentXPUStream(0));
+  c10::xpu::getCurrentXPUStream(0);
+  ASSERT_TRUE(c10::xpu::hasCurrentXPUStream(0));
+}
 
 TEST(XpuGeneratorTest, testGeneratorDynamicCast) {
   if (!at::xpu::is_available()) {

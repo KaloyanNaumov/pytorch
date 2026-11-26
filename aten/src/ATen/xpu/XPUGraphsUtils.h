@@ -5,7 +5,12 @@
 
 namespace at::xpu {
 
+// These two do not create the stream pool of the current device if it does not
+// exist yet: a stream that was never created cannot be recording.
 inline std::optional<size_t> currentStreamCaptureId() {
+  if (!c10::xpu::hasCurrentXPUStream()) {
+    return std::nullopt;
+  }
   auto& queue = c10::xpu::getCurrentXPUStream().queue();
   if (queue.ext_oneapi_get_state() == queue_state::recording) {
     return queue.ext_oneapi_get_graph().get_id();
@@ -14,6 +19,9 @@ inline std::optional<size_t> currentStreamCaptureId() {
 }
 
 inline CaptureStatus currentStreamCaptureStatus() {
+  if (!c10::xpu::hasCurrentXPUStream()) {
+    return CaptureStatus::Executing;
+  }
   return c10::xpu::currentStreamCaptureStatusMayInitCtx();
 }
 

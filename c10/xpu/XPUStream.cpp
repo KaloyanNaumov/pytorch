@@ -21,6 +21,9 @@ constexpr int kStreamTypeBits = 3;
 // a queue is requested, the next queue in the pool to be returned in a
 // round-robin fashion, see Note [Stream Management].
 std::deque<c10::once_flag> device_flags;
+// Set once the reserved pool of a device exists, so that callers can ask
+// without creating it.
+std::deque<std::atomic<bool>> device_pool_ready;
 std::vector<std::array<
     std::array<std::unique_ptr<sycl::queue>, kStreamsPerPool>,
     max_compile_time_stream_priorities>>
@@ -127,6 +130,7 @@ inline StreamId makeStreamId(StreamIdType st, StreamIdIndex si) {
 void initGlobalStreamState() {
   num_gpus = c10::xpu::device_count();
   device_flags.resize(num_gpus);
+  device_pool_ready.resize(num_gpus);
   streams.resize(num_gpus);
   priority_counters.resize(num_gpus);
 }
@@ -159,6 +163,7 @@ void initDeviceStreamState(DeviceIndex device) {
     }
     priority_counters[device][p] = 0;
   }
+  device_pool_ready[device].store(true, std::memory_order_release);
 }
 
 void initXPUStreamsOnce() {
@@ -346,6 +351,16 @@ XPUStream getCurrentXPUStream(DeviceIndex device) {
   // Initializes the stream pool (once)
   initDeviceStreamOnce(device);
   return XPUStreamForId(device, current_streams[device]);
+}
+
+bool hasCurrentXPUStream(DeviceIndex device) {
+  initXPUStreamsOnce();
+  if (device == -1) {
+    device = c10::xpu::current_device();
+  }
+  check_device_index(device);
+  return device_pool_ready[device].load(std::memory_order_acquire) ||
+      streamIdType(current_streams[device]) == StreamIdType::EXT;
 }
 
 // Note: The stream pools will be initialized if needed, at the first invocation

@@ -195,6 +195,13 @@ getStreamFromExternal(sycl::queue* ext_queue, DeviceIndex device_index);
 C10_XPU_API XPUStream getCurrentXPUStream(DeviceIndex device = -1);
 
 /**
+ * Whether `device` (default: the current device) already has a current
+ * stream: its reserved pool has been created, or the calling thread set an
+ * external stream. Unlike getCurrentXPUStream() this never creates the pool.
+ */
+C10_XPU_API bool hasCurrentXPUStream(DeviceIndex device = -1);
+
+/**
  * Set the current stream on the device of the passed in stream to be the passed
  * in stream.
  */
